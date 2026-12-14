@@ -46,7 +46,7 @@ IDLE_AFTER = 15 * 60       # 'bezig' zonder nieuws na 15 min = stil
 
 
 CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
-SIZES = [("Normaal", 1.0), ("Groot", 1.35), ("Extra groot", 1.7)]
+SIZES = [("Normaal", 1.0), ("Groot", 1.5), ("Extra groot", 1.9)]
 
 
 def load_config():
@@ -122,7 +122,7 @@ class Pulse:
         self.root.attributes("-transparentcolor", KEY)
         self.c = tk.Canvas(self.root, bg=KEY, highlightthickness=0, bd=0)
         self.c.pack()
-        self.set_size(float(load_config().get("size", 1.35)))
+        self.set_size(float(load_config().get("size", 1.5)))
         self.root.update_idletasks()
         self.hwnd = user32.GetAncestor(self.root.winfo_id(), 2)
 
@@ -317,8 +317,9 @@ class Pulse:
 
     def set_size(self, z):
         self.z = z
-        self.font = ("Segoe UI", self.k(9))
-        self.bold = ("Segoe UI", self.k(9), "bold")
+        # alleen de balk wordt groter; de tekst blijft altijd even groot
+        self.font = ("Segoe UI", 9)
+        self.bold = ("Segoe UI", 9, "bold")
         import tkinter.font as tkfont
         self._font = tkfont.Font(font=self.font)
         save_config({"size": z})
