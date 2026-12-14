@@ -18,6 +18,7 @@
 - The border flashes yellow when a session needs you
 - Click to keep the list open, drag to move it, right-click for a menu (including size: normal, large, extra large)
 - Uses Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Notification`, `Stop`, `StopFailure`, `SessionEnd`). They run **async**, so Claude never waits on them
+- **Optional:** with the `uiautomation` package installed (`pip install uiautomation`) it also shows regular Claude **chats** (not only Code sessions) and your **usage limit**, by reading button names (*Stop response*, *Usage: …*) from the Claude desktop window. It never reads chat text. Toggle both in the right-click menu
 - Everything stays on your computer (`127.0.0.1:47998`). Single Python file, standard library only
 
 The installer adds the hooks to `~/.claude/settings.json`, keeps your existing settings and saves a backup first (`settings.json.pulse-backup`).
@@ -48,6 +49,8 @@ Claude Pulse komt in `%USERPROFILE%\ClaudePulse` te staan en verschijnt bovenaan
 - **Klikken**: de lijst blijft open. Nog eens klikken klapt hem weer dicht.
 - **Slepen**: de balk verplaatsen.
 - **Rechtermuisknop**: grootte kiezen (normaal, groot, extra groot), klaar-sessies wissen, terug naar het midden, sluiten.
+
+**Gewone chats en je limiet** (optioneel): installeer eerst het pakket `uiautomation` met `pip install uiautomation`. Daarna toont de balk ook je gewone Claude-chats als regel *Chat*, en je limiet (bijvoorbeeld *limiet 27%*). Hij kijkt daarvoor alleen naar de namen van knoppen in het Claude-venster, zoals *Stop response* en *Usage: …*. Wat je typt of wat Claude antwoordt, leest hij nooit. Je zet beide aan of uit via de rechtermuisknop. Dit kan stukgaan als de Claude-app verandert.
 
 Klaar-sessies verdwijnen vanzelf na 30 minuten. Een sessie die 15 minuten niets meer meldt, wordt grijs ("stil").
 

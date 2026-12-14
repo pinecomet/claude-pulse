@@ -14,11 +14,18 @@ Alleen Windows; Python 3.8+ met tkinter.
 import ctypes
 import json
 import os
+import queue
+import re
+import threading
 import socket
 import sys
 import time
 import tkinter as tk
 from ctypes import wintypes
+
+# pythonw heeft geen console: geef print-uitvoer een veilige plek
+if sys.stdout is None or sys.stderr is None:
+    sys.stdout = sys.stderr = open(os.devnull, "w")
 
 user32 = ctypes.windll.user32
 try:
@@ -76,7 +83,9 @@ def fmt_age(sec):
     return f"{sec // 3600}u {(sec % 3600) // 60}m"
 
 
-def project_name(cwd):
+def project_name(cwd, sid=""):
+    if sid == "_chat":
+        return "Chat"
     name = os.path.basename(str(cwd).rstrip("\\/")) or "Claude"
     if name.startswith("scratch-"):
         return "Sessie zonder map"
@@ -90,6 +99,53 @@ def primary_work_area():
     r = RECT()
     user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)
     return r.l, r.t, r.r, r.b
+
+
+def chat_watch_available():
+    try:
+        import uiautomation  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def chat_watcher(app):
+    """Kijkt in het Claude-venster of een gewone chat aan het antwoorden is
+    (knop 'Stop response') en leest de limiet (knop 'Usage: ...').
+    Leest alleen namen van knoppen, nooit chattekst."""
+    if not chat_watch_available():
+        return
+    import uiautomation as auto
+    with auto.UIAutomationInitializerInThread():
+        busy = False
+        while True:
+            if not app.cfg.get("chats", True) and not app.cfg.get("usage", True):
+                time.sleep(2)
+                continue
+            try:
+                w = auto.WindowControl(searchDepth=1, ClassName="Chrome_WidgetWin_1", Name="Claude")
+                if not w.Exists(0, 0):
+                    time.sleep(3)
+                    continue
+                names = set()
+                for c, _ in auto.WalkControl(w, maxDepth=60):
+                    if c.ControlTypeName == "ButtonControl" and c.Name:
+                        names.add(c.Name)
+                usage = next((n for n in names if n.startswith("Usage:")), None)
+                if usage:
+                    app.q.put({"event": "_usage", "text": usage})
+                now_busy = "Stop response" in names
+                composer = any(n.startswith("Model: ") for n in names)
+                if app.cfg.get("chats", True):
+                    if now_busy and not busy:
+                        app.q.put({"event": "UserPromptSubmit", "session": "_chat", "cwd": "", "prompt": ""})
+                        busy = True
+                    elif busy and not now_busy and composer:
+                        app.q.put({"event": "Stop", "session": "_chat", "cwd": ""})
+                        busy = False
+            except Exception:
+                pass
+            time.sleep(1.5)
 
 
 class Session:
@@ -114,6 +170,10 @@ class Pulse:
         self.leave_at = None
         self.flash_until = 0
         self.tick = 0
+        self.usage = ""
+        self.cfg = load_config()
+        self.q = queue.Queue()
+        threading.Thread(target=chat_watcher, args=(self,), daemon=True).start()
 
         self.root = tk.Tk()
         self.root.overrideredirect(True)
@@ -143,6 +203,15 @@ class Pulse:
 
     # ---------- events van de hooks ----------
     def poll(self):
+        while True:
+            try:
+                m = self.q.get_nowait()
+            except queue.Empty:
+                break
+            if m.get("event") == "_usage":
+                self.usage = m["text"]
+            else:
+                self.handle(m)
         while True:
             try:
                 conn, _ = self.server.accept()
@@ -189,7 +258,7 @@ class Pulse:
 
         if ev == "UserPromptSubmit":
             s.prompt = m.get("prompt", "")
-            s.activity = "Denkt na"
+            s.activity = "Schrijft een antwoord" if sid == "_chat" else "Denkt na"
             s.state = "working"
             s.since = time.time()
         elif ev in ("PreToolUse", "PostToolUse"):
@@ -253,6 +322,15 @@ class Pulse:
             sm.add_radiobutton(label=label, variable=self.v_size, value=z,
                                command=lambda zz=z: self.set_size(zz))
         m.add_cascade(label="Grootte", menu=sm)
+        ok = chat_watch_available()
+        self.v_chats = tk.BooleanVar(value=self.cfg.get("chats", True))
+        m.add_checkbutton(label="Gewone chats ook tonen" + ("" if ok else "  - niet beschikbaar"),
+                          variable=self.v_chats, state="normal" if ok else "disabled",
+                          command=lambda: self.set_cfg(chats=self.v_chats.get()))
+        self.v_usage = tk.BooleanVar(value=self.cfg.get("usage", True))
+        m.add_checkbutton(label="Limiet tonen" + ("" if ok else "  - niet beschikbaar"),
+                          variable=self.v_usage, state="normal" if ok else "disabled",
+                          command=lambda: self.set_cfg(usage=self.v_usage.get()))
         m.add_checkbutton(label="Lijst altijd open", onvalue=True, offvalue=False,
                           variable=tk.BooleanVar(value=self.pinned),
                           command=lambda: setattr(self, "pinned", not self.pinned))
@@ -262,6 +340,10 @@ class Pulse:
         m.add_separator()
         m.add_command(label="Sluiten", command=self.quit)
         m.tk_popup(e.x_root, e.y_root)
+
+    def set_cfg(self, **kw):
+        self.cfg.update(kw)
+        save_config(kw)
 
     def clear_done(self):
         for sid, s in list(self.sessions.items()):
@@ -300,7 +382,18 @@ class Pulse:
             return "#A9573F"               # zachte puls
         return col
 
+    def usage_short(self):
+        if not self.usage or not self.cfg.get("usage", True):
+            return ""
+        mm = re.search(r"(\d+)%", self.usage)
+        return f"{mm.group(1)}%" if mm else ""
+
     def summary(self, items):
+        u = self.usage_short()
+        base = self._summary(items)
+        return f"{base}  ·  limiet {u}" if u else base
+
+    def _summary(self, items):
         if not items:
             return "Claude Pulse"
         counts = {}
@@ -341,7 +434,9 @@ class Pulse:
         pill_w = step + dots * step + (k(6) if dots else 0) + tw + step
         expanded = (self.hovering or self.pinned) and bool(items)
         w = max(pill_w, k(PANEL_W) if expanded else 0) + 2
-        h = pill_h + 2 + ((k(8) + len(items) * row_h + k(6)) if expanded else 0)
+        foot = self.usage.replace("Usage: ", "Limiet: ") if (self.usage and self.cfg.get("usage", True)) else ""
+        foot_h = k(26) if (expanded and foot) else 0
+        h = pill_h + 2 + ((k(8) + len(items) * row_h + k(6) + foot_h) if expanded else 0)
         px = (w - pill_w) // 2
         flash = time.time() < self.flash_until and (self.tick // 6) % 2 == 0
         self.round_rect(px, 1, px + pill_w, pill_h, k(12), fill=BG,
@@ -370,7 +465,7 @@ class Pulse:
                     c.create_line(m, y, w - m, y, fill="#2B2C32")
                 col = self.dot_color(s)
                 c.create_oval(m, y + k(12), m + k(10), y + k(22), fill=col, outline=col)
-                name = project_name(s.cwd)
+                name = project_name(s.cwd, s.sid)
                 names[name] = names.get(name, 0) + 1
                 if names[name] > 1:
                     name += f" #{names[name]}"
@@ -383,6 +478,11 @@ class Pulse:
                     sub = f"{s.activity}  —  “{s.prompt}”" if s.activity else f"“{s.prompt}”"
                 sub = self.fit(sub, w - tx - m)
                 c.create_text(tx, y + k(34), text=sub, anchor="w", font=self.font, fill=SUB)
+            if foot_h:
+                fy = y0 + k(6) + len(items) * row_h
+                c.create_line(k(14), fy, w - k(14), fy, fill="#2B2C32")
+                c.create_text(w // 2, fy + foot_h // 2 + 1, text=self.fit(foot, w - k(28)),
+                              anchor="center", font=self.font, fill=SUB)
         c.config(width=w, height=h)
         self.root.geometry(f"{w}x{h}+{int(self.cx - w / 2)}+{int(self.top)}")
 
