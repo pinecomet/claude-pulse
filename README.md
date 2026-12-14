@@ -16,7 +16,7 @@
 - A small pill at the top of your screen shows one dot per session: **orange** (pulsing) = working, **yellow** = waiting for you, **green** = done, **red** = stopped with an error
 - Hover to see every session: project, what Claude is doing right now (*Editing app.py*, *Running: npm test*, ...), your last prompt and how long it has been in that state
 - The border flashes yellow when a session needs you
-- Click to keep the list open, drag to move it, right-click for a menu
+- Click to keep the list open, drag to move it, right-click for a menu (including size: normal, large, extra large)
 - Uses Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Notification`, `Stop`, `StopFailure`, `SessionEnd`). They run **async**, so Claude never waits on them
 - Everything stays on your computer (`127.0.0.1:47998`). Single Python file, standard library only
 
@@ -47,7 +47,7 @@ Claude Pulse komt in `%USERPROFILE%\ClaudePulse` te staan en verschijnt bovenaan
 - **Muis erboven**: de lijst met al je sessies klapt open.
 - **Klikken**: de lijst blijft open. Nog eens klikken klapt hem weer dicht.
 - **Slepen**: de balk verplaatsen.
-- **Rechtermuisknop**: klaar-sessies wissen, terug naar het midden, sluiten.
+- **Rechtermuisknop**: grootte kiezen (normaal, groot, extra groot), klaar-sessies wissen, terug naar het midden, sluiten.
 
 Klaar-sessies verdwijnen vanzelf na 30 minuten. Een sessie die 15 minuten niets meer meldt, wordt grijs ("stil").
 

@@ -45,6 +45,28 @@ DONE_KEEP = 30 * 60        # klaar-sessies na 30 min weghalen
 IDLE_AFTER = 15 * 60       # 'bezig' zonder nieuws na 15 min = stil
 
 
+CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+SIZES = [("Normaal", 1.0), ("Groot", 1.35), ("Extra groot", 1.7)]
+
+
+def load_config():
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(cfg):
+    try:
+        data = load_config()
+        data.update(cfg)
+        with open(CONFIG, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except OSError:
+        pass
+
+
 def fmt_age(sec):
     sec = int(max(0, sec))
     if sec < 60:
@@ -100,6 +122,7 @@ class Pulse:
         self.root.attributes("-transparentcolor", KEY)
         self.c = tk.Canvas(self.root, bg=KEY, highlightthickness=0, bd=0)
         self.c.pack()
+        self.set_size(float(load_config().get("size", 1.35)))
         self.root.update_idletasks()
         self.hwnd = user32.GetAncestor(self.root.winfo_id(), 2)
 
@@ -224,6 +247,12 @@ class Pulse:
 
     def menu(self, e):
         m = tk.Menu(self.root, tearoff=0, font=FONT)
+        sm = tk.Menu(m, tearoff=0, font=FONT)
+        self.v_size = tk.DoubleVar(value=self.z)
+        for label, z in SIZES:
+            sm.add_radiobutton(label=label, variable=self.v_size, value=z,
+                               command=lambda zz=z: self.set_size(zz))
+        m.add_cascade(label="Grootte", menu=sm)
         m.add_checkbutton(label="Lijst altijd open", onvalue=True, offvalue=False,
                           variable=tk.BooleanVar(value=self.pinned),
                           command=lambda: setattr(self, "pinned", not self.pinned))
@@ -259,9 +288,6 @@ class Pulse:
 
     def fit(self, text, width):
         """Kort tekst af met ... zodat hij in 'width' pixels past."""
-        if not hasattr(self, "_font"):
-            import tkinter.font as tkfont
-            self._font = tkfont.Font(font=FONT)
         if self._font.measure(text) <= width:
             return text
         while text and self._font.measure(text + "...") > width:
@@ -286,58 +312,76 @@ class Pulse:
                 parts.append(f"{counts[st]} {LABELS[st]}")
         return "  ·  ".join(parts)
 
+    def k(self, n):
+        return int(round(n * self.z))
+
+    def set_size(self, z):
+        self.z = z
+        self.font = ("Segoe UI", self.k(9))
+        self.bold = ("Segoe UI", self.k(9), "bold")
+        import tkinter.font as tkfont
+        self._font = tkfont.Font(font=self.font)
+        save_config({"size": z})
+
     def draw(self):
         c = self.c
+        k = self.k
         c.delete("all")
         items = sorted(self.sessions.values(), key=lambda s: s.order)
         text = self.summary(items)
+        pill_h = k(PILL_H)
+        row_h = k(ROW_H)
         # pil
-        probe = c.create_text(0, 0, text=text, font=BOLD, anchor="nw")
+        probe = c.create_text(0, 0, text=text, font=self.bold, anchor="nw")
         tw = c.bbox(probe)[2]
         c.delete(probe)
         dots = min(len(items), 8)
-        pill_w = 14 + dots * 14 + (6 if dots else 0) + tw + 14
+        step = k(14)
+        pill_w = step + dots * step + (k(6) if dots else 0) + tw + step
         expanded = (self.hovering or self.pinned) and bool(items)
-        w = max(pill_w, PANEL_W if expanded else 0) + 2
-        h = PILL_H + 2 + ((8 + len(items) * ROW_H + 6) if expanded else 0)
+        w = max(pill_w, k(PANEL_W) if expanded else 0) + 2
+        h = pill_h + 2 + ((k(8) + len(items) * row_h + k(6)) if expanded else 0)
         px = (w - pill_w) // 2
         flash = time.time() < self.flash_until and (self.tick // 6) % 2 == 0
-        self.round_rect(px, 1, px + pill_w, PILL_H, 12, fill=BG,
+        self.round_rect(px, 1, px + pill_w, pill_h, k(12), fill=BG,
                         outline=COLORS["waiting"] if flash else EDGE, width=2 if flash else 1)
-        x = px + 14
+        x = px + step
+        r = k(4)
         for s in items[:dots]:
             col = self.dot_color(s)
-            c.create_oval(x - 4, PILL_H // 2 - 4 + 1, x + 4, PILL_H // 2 + 4 + 1, fill=col, outline=col)
-            x += 14
+            c.create_oval(x - r, pill_h // 2 - r + 1, x + r, pill_h // 2 + r + 1, fill=col, outline=col)
+            x += step
         if dots:
-            x += 6
+            x += k(6)
         has_wait = any(s.state == "waiting" for s in items)
-        c.create_text(x - 7, PILL_H // 2 + 1, text=text, anchor="w", font=BOLD,
+        c.create_text(x - k(7), pill_h // 2 + 1, text=text, anchor="w", font=self.bold,
                       fill=COLORS["waiting"] if has_wait else (TEXT if items else SUB))
         # lijst
         if expanded:
-            y0 = PILL_H + 6
-            self.round_rect(1, y0, w - 1, h - 1, 12, fill=BG, outline=EDGE)
+            y0 = pill_h + k(6)
+            self.round_rect(1, y0, w - 1, h - 1, k(12), fill=BG, outline=EDGE)
             now = time.time()
             names = {}
+            m = k(14)
             for i, s in enumerate(items):
-                y = y0 + 6 + i * ROW_H
+                y = y0 + k(6) + i * row_h
                 if i:
-                    c.create_line(14, y, w - 14, y, fill="#2B2C32")
+                    c.create_line(m, y, w - m, y, fill="#2B2C32")
                 col = self.dot_color(s)
-                c.create_oval(14, y + 12, 24, y + 22, fill=col, outline=col)
+                c.create_oval(m, y + k(12), m + k(10), y + k(22), fill=col, outline=col)
                 name = project_name(s.cwd)
                 names[name] = names.get(name, 0) + 1
                 if names[name] > 1:
                     name += f" #{names[name]}"
-                c.create_text(32, y + 17, text=name, anchor="w", font=BOLD, fill=TEXT)
+                tx = k(32)
+                c.create_text(tx, y + k(17), text=name, anchor="w", font=self.bold, fill=TEXT)
                 right = f"{LABELS[s.state]} · {fmt_age(now - s.since)}"
-                c.create_text(w - 14, y + 17, text=right, anchor="e", font=FONT, fill=COLORS[s.state])
+                c.create_text(w - m, y + k(17), text=right, anchor="e", font=self.font, fill=COLORS[s.state])
                 sub = s.activity
                 if s.prompt and s.state != "waiting":
                     sub = f"{s.activity}  —  “{s.prompt}”" if s.activity else f"“{s.prompt}”"
-                sub = self.fit(sub, w - 32 - 14)
-                c.create_text(32, y + 34, text=sub, anchor="w", font=FONT, fill=SUB)
+                sub = self.fit(sub, w - tx - m)
+                c.create_text(tx, y + k(34), text=sub, anchor="w", font=self.font, fill=SUB)
         c.config(width=w, height=h)
         self.root.geometry(f"{w}x{h}+{int(self.cx - w / 2)}+{int(self.top)}")
 
