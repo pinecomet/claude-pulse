@@ -142,6 +142,18 @@ def chat_watch_available():
         return False
 
 
+def claude_button_names(auto, w):
+    """Names of all buttons in the Claude window. Lets UI Automation search for
+    the buttons itself (about 10x faster than walking every element)."""
+    try:
+        ui = auto.uiautomation._AutomationClient.instance().IUIAutomation
+        found = w.Element.FindAll(4, ui.CreatePropertyCondition(30003, 50000))  # descendants, buttons
+        return {n for n in (found.GetElement(i).CurrentName for i in range(found.Length)) if n}
+    except Exception:
+        return {c.Name for c, _ in auto.WalkControl(w, maxDepth=60)
+                if c.ControlTypeName == "ButtonControl" and c.Name}
+
+
 def chat_watcher(app):
     """Checks the Claude window to see whether a regular chat is answering
     (button 'Stop response') and reads the usage limit (button 'Usage: ...').
@@ -157,13 +169,10 @@ def chat_watcher(app):
                 continue
             try:
                 w = auto.WindowControl(searchDepth=1, ClassName="Chrome_WidgetWin_1", Name="Claude")
-                if not w.Exists(0, 0):
+                if not w.Exists(0, 0) or user32.IsIconic(w.NativeWindowHandle):
                     time.sleep(3)
                     continue
-                names = set()
-                for c, _ in auto.WalkControl(w, maxDepth=60):
-                    if c.ControlTypeName == "ButtonControl" and c.Name:
-                        names.add(c.Name)
+                names = claude_button_names(auto, w)
                 usage = next((n for n in names if n.startswith("Usage:")), None)
                 if usage:
                     app.q.put({"event": "_usage", "text": usage})
@@ -178,7 +187,7 @@ def chat_watcher(app):
                         busy = False
             except Exception:
                 pass
-            time.sleep(1.5)
+            time.sleep(2.0)
 
 
 def screens():
@@ -214,6 +223,17 @@ def focus_claude():
     user32.SetForegroundWindow(hwnd)
     user32.keybd_event(0x12, 0, 2, 0)
     return True
+
+
+class Recorder:
+    """Collects canvas calls so the bar is only redrawn when something changed."""
+    def __init__(self):
+        self.ops = []
+
+    def __getattr__(self, name):
+        def call(*args, **kw):
+            self.ops.append((name, args, tuple(sorted(kw.items()))))
+        return call
 
 
 class Bar:
@@ -602,21 +622,20 @@ class Pulse:
         self.bold = ("Segoe UI", 9, "bold")
         import tkinter.font as tkfont
         self._font = tkfont.Font(font=self.font)
+        self._bold = tkfont.Font(font=self.bold)
         save_config({"size": z})
 
     def draw(self, bar):
-        self.cur = bar
-        c = bar.c
+        real = bar.c
+        c = Recorder()
+        self.cur = type("Cur", (), {"c": c})
         k = self.k
-        c.delete("all")
         items = sorted(self.sessions.values(), key=lambda s: s.order)
         text = self.summary(items)
         pill_h = k(PILL_H)
         row_h = k(ROW_H)
         # pill
-        probe = c.create_text(0, 0, text=text, font=self.bold, anchor="nw")
-        tw = c.bbox(probe)[2]
-        c.delete(probe)
+        tw = self._bold.measure(text)
         dots = min(len(items), 8)
         step = k(14)
         pill_w = step + dots * step + (k(6) if dots else 0) + tw + step
@@ -679,8 +698,16 @@ class Pulse:
                                   anchor="center", font=self.font, fill=SUB)
             self.rows_top = y0 + k(6)
             self.rows_bottom = y0 + k(6) + len(items) * row_h
-        c.config(width=w, height=h)
-        bar.win.geometry(f"{w}x{h}+{int(bar.cx - w / 2)}+{int(bar.top)}")
+        if c.ops != getattr(bar, "last_ops", None) or (w, h) != getattr(bar, "last_size", None):
+            real.delete("all")
+            for name, args, kw in c.ops:
+                getattr(real, name)(*args, **dict(kw))
+            real.config(width=w, height=h)
+            bar.last_ops, bar.last_size = c.ops, (w, h)
+        geo = f"{w}x{h}+{int(bar.cx - w / 2)}+{int(bar.top)}"
+        if geo != getattr(bar, "last_geo", None):
+            bar.win.geometry(geo)
+            bar.last_geo = geo
 
     # ---------- main loop ----------
     def loop(self):
