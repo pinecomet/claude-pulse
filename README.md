@@ -1,5 +1,7 @@
 # Claude Pulse
 
+[![Tests](https://github.com/pinecomet/claude-pulse/actions/workflows/tests.yml/badge.svg)](https://github.com/pinecomet/claude-pulse/actions/workflows/tests.yml)
+
 **A tiny always-on-top status bar for [Claude Code](https://claude.com/claude-code) on Windows.** See at a glance what each of your Claude Code sessions is doing: working, waiting for you, or done. No more switching windows to check.
 
 ![Claude Pulse status bar with three sessions](docs/pulse.png)
@@ -55,6 +57,10 @@ The installer adds hooks for `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `
 ## Language
 
 Choose the language via right-click the bar → **Language**: English, 中文 (Mandarin Chinese), हिन्दी (Hindi), Español, Français, العربية (Arabic), বাংলা (Bengali), Português, Русский (Russian), اردو (Urdu) and Nederlands (Dutch). English is the default. The setting is remembered. Arabic and Urdu menus are fully right-to-left; inside the bar the order of numbers and English names in a sentence can look slightly off, because tkinter cannot lay out right-to-left text.
+
+## Tests
+
+Run `python tests/test_pulse.py` on Windows. The tests also run automatically on GitHub for every change.
 
 ## License
 
