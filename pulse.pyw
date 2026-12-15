@@ -21,6 +21,7 @@ import socket
 import sys
 import time
 import tkinter as tk
+import winsound
 
 from translations import LANGUAGES, RTL, tr
 from ctypes import wintypes
@@ -56,6 +57,36 @@ IDLE_AFTER = 15 * 60       # 'working' with no news for 15 min = idle
 
 CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 SIZES = [("Normal", 1.0), ("Large", 1.5), ("Extra large", 1.9)]
+
+
+STATS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stats.json")
+
+
+def load_stats():
+    today = time.strftime("%Y-%m-%d")
+    try:
+        with open(STATS, encoding="utf-8") as f:
+            st = json.load(f)
+        if st.get("day") == today:
+            return st
+    except (OSError, ValueError):
+        pass
+    return {"day": today, "done": 0, "busy": 0.0}
+
+
+def save_stats(st):
+    try:
+        with open(STATS, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+    except OSError:
+        pass
+
+
+def fmt_busy(sec):
+    sec = int(sec)
+    if sec < 3600:
+        return f"{sec // 60}m"
+    return f"{sec // 3600}h {(sec % 3600) // 60}m"
 
 
 def load_config():
@@ -172,6 +203,19 @@ def screens():
     return sorted(res, key=lambda x: x[1][0])
 
 
+def focus_claude():
+    """Brings the Claude desktop window to the front."""
+    hwnd = user32.FindWindowW("Chrome_WidgetWin_1", "Claude")
+    if not hwnd:
+        return False
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)              # SW_RESTORE
+    user32.keybd_event(0x12, 0, 0, 0)           # tap Alt: Windows then allows the switch
+    user32.SetForegroundWindow(hwnd)
+    user32.keybd_event(0x12, 0, 2, 0)
+    return True
+
+
 class Bar:
     """A bar on one monitor."""
     def __init__(self, app, key, area):
@@ -226,6 +270,7 @@ class Pulse:
         self.tick = 0
         self.usage = ""
         self.cfg = load_config()
+        self.stats = load_stats()
         self.q = queue.Queue()
         threading.Thread(target=chat_watcher, args=(self,), daemon=True).start()
 
@@ -291,12 +336,14 @@ class Pulse:
 
         def set_state(state):
             if s.state != state:
+                self.leave_state(s)
                 s.state = state
                 s.since = time.time()
 
         if ev == "UserPromptSubmit":
             s.prompt = m.get("prompt", "")
             s.activity = ["Writing an answer"] if sid == "_chat" else ["Thinking"]
+            self.leave_state(s)
             s.state = "working"
             s.since = time.time()
         elif ev in ("PreToolUse", "PostToolUse"):
@@ -305,10 +352,14 @@ class Pulse:
             if ev == "PreToolUse":
                 s.activity = m.get("act") or m.get("activity", "")
         elif ev in ("Notification", "PermissionRequest"):
+            if s.state != "waiting" and self.cfg.get("sound", False):
+                winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)   # does not block
             set_state("waiting")
             s.activity = m.get("message") or ["Waiting for you"]
             self.flash_until = time.time() + 6
         elif ev == "Stop":
+            if s.state != "done":
+                self.bump_stats(done=1)
             set_state("done")
             s.activity = ["Done"]
         elif ev == "StopFailure":
@@ -317,6 +368,24 @@ class Pulse:
         elif ev == "SessionStart":
             set_state("idle")
             s.activity = ["New session"]
+
+    def leave_state(self, s):
+        """Adds the time a session spent working to today's total."""
+        if s.state == "working":
+            self.bump_stats(busy=time.time() - s.since)
+
+    def bump_stats(self, done=0, busy=0.0):
+        today = time.strftime("%Y-%m-%d")
+        if self.stats.get("day") != today:
+            self.stats = {"day": today, "done": 0, "busy": 0.0}
+        self.stats["done"] += done
+        self.stats["busy"] += max(0.0, min(busy, 4 * 3600))
+        save_stats(self.stats)
+
+    def today_text(self):
+        busy = self.stats.get("busy", 0.0) + sum(
+            time.time() - s.since for s in self.sessions.values() if s.state == "working")
+        return self.T("Today: {0} done · {1} working", self.stats.get("done", 0), fmt_busy(busy))
 
     def cleanup(self):
         now = time.time()
@@ -349,7 +418,10 @@ class Pulse:
 
     def on_release(self, bar, e):
         if bar.press and not bar.press[4]:
-            self.pinned = not self.pinned        # click: pin / unpin the list
+            if getattr(self, "rows_top", None) and self.rows_top <= e.y < self.rows_bottom:
+                focus_claude()                   # click on a session: open Claude
+            else:
+                self.pinned = not self.pinned    # click on the pill: pin / unpin the list
         bar.press = None
 
     # ---------- monitors ----------
@@ -416,6 +488,12 @@ class Pulse:
         m.add_checkbutton(label=T("Show usage limit") + ("" if ok else T("  - not available")),
                           variable=self.v_usage, state="normal" if ok else "disabled",
                           command=lambda: self.set_cfg(usage=self.v_usage.get()))
+        self.v_sound = tk.BooleanVar(value=self.cfg.get("sound", False))
+        m.add_checkbutton(label=T("Sound when Claude needs you"), variable=self.v_sound,
+                          command=lambda: self.set_cfg(sound=self.v_sound.get()))
+        self.v_today = tk.BooleanVar(value=self.cfg.get("today", True))
+        m.add_checkbutton(label=T("Show today's totals"), variable=self.v_today,
+                          command=lambda: self.set_cfg(today=self.v_today.get()))
         m.add_checkbutton(label=T("Keep list open"), onvalue=True, offvalue=False,
                           variable=tk.BooleanVar(value=self.pinned),
                           command=lambda: setattr(self, "pinned", not self.pinned))
@@ -544,8 +622,12 @@ class Pulse:
         pill_w = step + dots * step + (k(6) if dots else 0) + tw + step
         expanded = (bar.hovering or self.pinned) and bool(items)
         w = max(pill_w, k(PANEL_W) if expanded else 0) + 2
-        foot = self.usage.replace("Usage: ", self.T("Limit: ")) if (self.usage and self.cfg.get("usage", True)) else ""
-        foot_h = k(26) if (expanded and foot) else 0
+        feet = []
+        if self.cfg.get("today", True):
+            feet.append(self.today_text())
+        if self.usage and self.cfg.get("usage", True):
+            feet.append(self.usage.replace("Usage: ", self.T("Limit: ")))
+        foot_h = k(22) * len(feet) + (k(6) if feet else 0) if expanded else 0
         h = pill_h + 2 + ((k(8) + len(items) * row_h + k(6) + foot_h) if expanded else 0)
         px = (w - pill_w) // 2
         flash = time.time() < self.flash_until and (self.tick // 6) % 2 == 0
@@ -592,8 +674,11 @@ class Pulse:
             if foot_h:
                 fy = y0 + k(6) + len(items) * row_h
                 c.create_line(k(14), fy, w - k(14), fy, fill="#2B2C32")
-                c.create_text(w // 2, fy + foot_h // 2 + 1, text=self.fit(foot, w - k(28)),
-                              anchor="center", font=self.font, fill=SUB)
+                for n, line in enumerate(feet):
+                    c.create_text(w // 2, fy + k(14) + n * k(22), text=self.fit(line, w - k(28)),
+                                  anchor="center", font=self.font, fill=SUB)
+            self.rows_top = y0 + k(6)
+            self.rows_bottom = y0 + k(6) + len(items) * row_h
         c.config(width=w, height=h)
         bar.win.geometry(f"{w}x{h}+{int(bar.cx - w / 2)}+{int(bar.top)}")
 

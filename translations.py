@@ -120,6 +120,15 @@ _T = {
     "Back to top centre": ("回到顶部中间", "ऊपर बीच में वापस", "Volver arriba al centro", "Revenir en haut au centre", "عُد إلى أعلى الوسط", "উপরে মাঝখানে ফিরে যাও", "Voltar ao topo, no centro", "Вернуть наверх по центру", "اوپر درمیان میں واپس", "Terug naar boven in het midden"),
     "limit {0}": ("限额 {0}", "सीमा {0}", "límite {0}", "limite {0}", "الحد {0}", "সীমা {0}", "limite {0}", "лимит {0}", "حد {0}", "limiet {0}"),
     "Limit: ": ("限额：", "सीमा: ", "Límite: ", "Limite : ", "الحد: ", "সীমা: ", "Limite: ", "Лимит: ", "حد: ", "Limiet: "),
+    # ---------- v1.3 / v1.2 ----------
+    "Celebrate": ("庆祝", "जश्न मनाओ", "Celebrar", "Faire la fête", "احتفل", "উদযাপন করো", "Comemorar", "Праздновать", "جشن مناؤ", "Feestje"),
+    "Fireworks": ("放烟花", "आतिशबाज़ी", "Fuegos artificiales", "Feu d'artifice", "ألعاب نارية", "আতশবাজি", "Fogos de artifício", "Фейерверк", "آتش بازی", "Vuurwerk"),
+    "New Year": ("新年", "नया साल", "Año Nuevo", "Nouvel An", "رأس السنة", "নববর্ষ", "Ano Novo", "Новый год", "نیا سال", "Oud & Nieuw"),
+    "Automatic (31 December and 1 January)": ("自动（12 月 31 日和 1 月 1 日）", "अपने आप (31 दिसंबर और 1 जनवरी)", "Automático (31 de diciembre y 1 de enero)", "Automatique (31 décembre et 1er janvier)", "تلقائي (31 ديسمبر و1 يناير)", "স্বয়ংক্রিয় (৩১ ডিসেম্বর ও ১ জানুয়ারি)", "Automático (31 de dezembro e 1 de janeiro)", "Автоматически (31 декабря и 1 января)", "خودکار (31 دسمبر اور 1 جنوری)", "Automatisch (31 december en 1 januari)"),
+    "Celebrate when Claude is done": ("Claude 完成时庆祝", "Claude का काम पूरा होने पर जश्न", "Celebrar cuando Claude termina", "Faire la fête quand Claude a fini", "احتفل عندما ينتهي Claude", "Claude শেষ করলে উদযাপন", "Comemorar quando o Claude terminar", "Праздновать, когда Claude закончил", "Claude کے ختم کرنے پر جشن", "Feestje als Claude klaar is"),
+    "Sound when Claude needs you": ("Claude 需要你时发出声音", "Claude को आपकी ज़रूरत हो तो आवाज़", "Sonido cuando Claude te necesita", "Son quand Claude a besoin de toi", "صوت عندما يحتاجك Claude", "Claude-এর তোমাকে দরকার হলে শব্দ", "Som quando o Claude precisar de você", "Звук, когда ты нужен Claude", "Claude کو آپ کی ضرورت ہو تو آواز", "Geluid als Claude je nodig heeft"),
+    "Show today's totals": ("显示今日统计", "आज का हिसाब दिखाएँ", "Mostrar el total de hoy", "Afficher le bilan du jour", "اعرض إجمالي اليوم", "আজকের হিসাব দেখাও", "Mostrar o total de hoje", "Показывать итоги дня", "آج کا حساب دکھائیں", "Totaal van vandaag tonen"),
+    "Today: {0} done · {1} working": ("今天：完成 {0} 个 · 工作 {1}", "आज: {0} पूरे · {1} काम", "Hoy: {0} listas · {1} trabajando", "Aujourd'hui : {0} terminées · {1} de travail", "اليوم: {0} منجزة · {1} عمل", "আজ: {0}টি শেষ · {1} কাজ", "Hoje: {0} concluídas · {1} trabalhando", "Сегодня: готово {0} · в работе {1}", "آج: {0} مکمل · {1} کام", "Vandaag: {0} klaar · {1} bezig"),
 }
 
 _ORDER = ["zh", "hi", "es", "fr", "ar", "bn", "pt", "ru", "ur", "nl"]

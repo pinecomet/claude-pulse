@@ -26,9 +26,12 @@ Claude Pulse is installed to `%USERPROFILE%\ClaudePulse` and appears at the top 
 
 - **Hover**: the list of all your sessions opens, with the project, what Claude is doing right now (*Editing app.py*, *Running: npm test*, …), your last prompt and how long it has been in that state
 - The border **flashes yellow** when a session needs you
-- **Click**: keeps the list open; click again to close it
+- **Click the pill**: keeps the list open; click again to close it
+- **Click a session**: brings the Claude window to the front
+- **Today's totals** at the bottom of the list: how many tasks Claude finished today and how long it was working
+- **Sound** (optional): a short Windows sound when a session needs you
 - **Drag**: moves the bar
-- **Right-click**: size (normal, large, extra large), **Screens** (show the bar on one or several monitors at once), **Language** (11 languages), clear finished sessions, back to top centre, quit
+- **Right-click**: size (normal, large, extra large), **Screens** (show the bar on one or several monitors at once), **Language** (11 languages), sound, today's totals, clear finished sessions, back to top centre, quit
 
 Finished sessions disappear after 30 minutes. A session that reports nothing for 15 minutes turns grey (*idle*).
 
