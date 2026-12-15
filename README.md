@@ -28,7 +28,7 @@ Claude Pulse is installed to `%USERPROFILE%\ClaudePulse` and appears at the top 
 - The border **flashes yellow** when a session needs you
 - **Click**: keeps the list open; click again to close it
 - **Drag**: moves the bar
-- **Right-click**: size (normal, large, extra large), **Screens** (show the bar on one or several monitors at once), clear finished sessions, back to top centre, quit
+- **Right-click**: size (normal, large, extra large), **Screens** (show the bar on one or several monitors at once), **Language** (11 languages), clear finished sessions, back to top centre, quit
 
 Finished sessions disappear after 30 minutes. A session that reports nothing for 15 minutes turns grey (*idle*).
 
@@ -43,11 +43,18 @@ The installer adds hooks for `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `
 | File | Purpose |
 |---|---|
 | `pulse.pyw` | The status bar (Python + tkinter, standard library only) |
+| `translations.py` | All texts in 11 languages |
 | `pulse_hook.py` | Claude Code hook that sends the status to the bar |
 | `claude_hooks.py` | Adds the hooks to Claude Code or removes them |
 | `install.bat` / `install.ps1` | Install |
 | `uninstall.bat` / `uninstall.ps1` | Uninstall |
 
+## Language
+
+Choose the language via right-click the bar → **Language**: English, 中文 (Mandarin Chinese), हिन्दी (Hindi), Español, Français, العربية (Arabic), বাংলা (Bengali), Português, Русский (Russian), اردو (Urdu) and Nederlands (Dutch). English is the default. The setting is remembered. Arabic and Urdu menus are fully right-to-left; inside the bar the order of numbers and English names in a sentence can look slightly off, because tkinter cannot lay out right-to-left text.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+Assisted by Claude (Anthropic).

@@ -21,6 +21,8 @@ import socket
 import sys
 import time
 import tkinter as tk
+
+from translations import LANGUAGES, RTL, tr
 from ctypes import wintypes
 
 # pythonw has no console: give print output a safe place to go
@@ -53,7 +55,7 @@ IDLE_AFTER = 15 * 60       # 'working' with no news for 15 min = idle
 
 
 CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
-SIZES = [("Normaal", 1.0), ("Groot", 1.5), ("Extra groot", 1.9)]
+SIZES = [("Normal", 1.0), ("Large", 1.5), ("Extra large", 1.9)]
 
 
 def load_config():
@@ -83,12 +85,12 @@ def fmt_age(sec):
     return f"{sec // 3600}u {(sec % 3600) // 60}m"
 
 
-def project_name(cwd, sid=""):
+def project_name(cwd, sid="", lang="en"):
     if sid == "_chat":
-        return "Chat"
+        return tr("Chat", lang)
     name = os.path.basename(str(cwd).rstrip("\\/")) or "Claude"
     if name.startswith("scratch-"):
-        return "Session without a folder"
+        return tr("Session without a folder", lang)
     return name
 
 
@@ -294,27 +296,27 @@ class Pulse:
 
         if ev == "UserPromptSubmit":
             s.prompt = m.get("prompt", "")
-            s.activity = "Writing an answer" if sid == "_chat" else "Thinking"
+            s.activity = ["Writing an answer"] if sid == "_chat" else ["Thinking"]
             s.state = "working"
             s.since = time.time()
         elif ev in ("PreToolUse", "PostToolUse"):
             if s.state != "working":
                 set_state("working")
             if ev == "PreToolUse":
-                s.activity = m.get("activity", "")
+                s.activity = m.get("act") or m.get("activity", "")
         elif ev in ("Notification", "PermissionRequest"):
             set_state("waiting")
-            s.activity = m.get("message") or "Waiting for you"
+            s.activity = m.get("message") or ["Waiting for you"]
             self.flash_until = time.time() + 6
         elif ev == "Stop":
             set_state("done")
-            s.activity = "Done"
+            s.activity = ["Done"]
         elif ev == "StopFailure":
             set_state("error")
-            s.activity = "Stopped with an error"
+            s.activity = ["Stopped with an error"]
         elif ev == "SessionStart":
             set_state("idle")
-            s.activity = "New session"
+            s.activity = ["New session"]
 
     def cleanup(self):
         now = time.time()
@@ -322,7 +324,7 @@ class Pulse:
             if s.state in ("done", "error", "idle") and now - s.last > DONE_KEEP:
                 del self.sessions[sid]
             elif s.state == "working" and now - s.last > IDLE_AFTER:
-                s.state, s.since, s.activity = "idle", now, "No news for a while"
+                s.state, s.since, s.activity = "idle", now, ["No news for a while"]
 
     # ---------- mouse ----------
     def on_enter(self, bar):
@@ -384,44 +386,63 @@ class Pulse:
         self.sync_bars()
 
     def menu(self, e):
+        T = self.T
         m = tk.Menu(self.root, tearoff=0, font=FONT)
         sm = tk.Menu(m, tearoff=0, font=FONT)
         self.v_size = tk.DoubleVar(value=self.z)
         for label, z in SIZES:
-            sm.add_radiobutton(label=label, variable=self.v_size, value=z,
+            sm.add_radiobutton(label=T(label), variable=self.v_size, value=z,
                                command=lambda zz=z: self.set_size(zz))
-        m.add_cascade(label="Size", menu=sm)
+        m.add_cascade(label=T("Size"), menu=sm)
         scm = tk.Menu(m, tearoff=0, font=FONT)
         lst = self.screen_list
         on = self.wanted_screens(lst)
         self.v_screens = []
         n = len(lst)
         for i, (key, area, prim) in enumerate(lst):
-            where = "left" if i == 0 else ("right" if i == n - 1 else "middle")
-            label = f"Screen {i + 1}" + (f" ({where})" if n > 1 else "") + (" - primary" if prim else "")
+            where = T("left") if i == 0 else (T("right") if i == n - 1 else T("middle"))
+            label = T("Screen {0}", i + 1) + (f" ({where})" if n > 1 else "") + (T(" - primary") if prim else "")
             v = tk.BooleanVar(value=key in on)
             self.v_screens.append(v)
             scm.add_checkbutton(label=label, variable=v,
                                 command=lambda kk=key, vv=v: self.toggle_screen(kk, vv.get()))
-        m.add_cascade(label="Screens", menu=scm)
+        m.add_cascade(label=T("Screens"), menu=scm)
         ok = chat_watch_available()
         self.v_chats = tk.BooleanVar(value=self.cfg.get("chats", True))
-        m.add_checkbutton(label="Show regular chats too" + ("" if ok else "  - not available"),
+        m.add_checkbutton(label=T("Show regular chats too") + ("" if ok else T("  - not available")),
                           variable=self.v_chats, state="normal" if ok else "disabled",
                           command=lambda: self.set_cfg(chats=self.v_chats.get()))
         self.v_usage = tk.BooleanVar(value=self.cfg.get("usage", True))
-        m.add_checkbutton(label="Show usage limit" + ("" if ok else "  - not available"),
+        m.add_checkbutton(label=T("Show usage limit") + ("" if ok else T("  - not available")),
                           variable=self.v_usage, state="normal" if ok else "disabled",
                           command=lambda: self.set_cfg(usage=self.v_usage.get()))
-        m.add_checkbutton(label="Keep list open", onvalue=True, offvalue=False,
+        m.add_checkbutton(label=T("Keep list open"), onvalue=True, offvalue=False,
                           variable=tk.BooleanVar(value=self.pinned),
                           command=lambda: setattr(self, "pinned", not self.pinned))
-        m.add_command(label="Clear finished sessions", command=self.clear_done)
-        m.add_command(label="Clear all sessions", command=self.sessions.clear)
-        m.add_command(label="Back to top centre", command=self.recenter)
+        m.add_command(label=T("Clear finished sessions"), command=self.clear_done)
+        m.add_command(label=T("Clear all sessions"), command=self.sessions.clear)
+        m.add_command(label=T("Back to top centre"), command=self.recenter)
+        lm = tk.Menu(m, tearoff=0, font=FONT)
+        self.v_lang = tk.StringVar(value=self.cfg.get("lang", "en"))
+        for code, name in LANGUAGES:
+            lm.add_radiobutton(label=name, variable=self.v_lang, value=code,
+                               command=lambda cc=code: self.set_cfg(lang=cc))
+        lang_label = "Language" if self.cfg.get("lang", "en") == "en" else T("Language") + "  (Language)"
+        m.add_cascade(label=lang_label, menu=lm)
         m.add_separator()
-        m.add_command(label="Quit", command=self.quit)
+        m.add_command(label=T("Quit"), command=self.quit)
         m.tk_popup(e.x_root, e.y_root)
+
+    def T(self, text, *args):
+        return tr(text, self.cfg.get("lang", "en"), *args)
+
+    def act_text(self, a):
+        """Activity in the chosen language (a list [key, arg] or plain text)."""
+        if isinstance(a, list) and a:
+            args = [self.T(x[1:]) if isinstance(x, str) and x.startswith("@") else x
+                    for x in a[1:] if x is not None]
+            return self.T(a[0], *args)
+        return a or ""
 
     def set_cfg(self, **kw):
         self.cfg.update(kw)
@@ -473,7 +494,11 @@ class Pulse:
     def summary(self, items):
         u = self.usage_short()
         base = self._summary(items)
-        return f"{base}  ·  limit {u}" if u else base
+        if not u:
+            return base
+        if self.cfg.get("lang", "en") in RTL:     # right-to-left: most important part on the right
+            return f"{self.T('limit {0}', u)}  ·  {base}"
+        return f"{base}  ·  {self.T('limit {0}', u)}"
 
     def _summary(self, items):
         if not items:
@@ -484,7 +509,9 @@ class Pulse:
         parts = []
         for st in ("waiting", "working", "error", "done", "idle"):
             if st in counts:
-                parts.append(f"{counts[st]} {LABELS[st]}")
+                parts.append(f"{counts[st]} {self.T(LABELS[st])}")
+        if self.cfg.get("lang", "en") in RTL:
+            parts.reverse()
         return "  ·  ".join(parts)
 
     def k(self, n):
@@ -517,7 +544,7 @@ class Pulse:
         pill_w = step + dots * step + (k(6) if dots else 0) + tw + step
         expanded = (bar.hovering or self.pinned) and bool(items)
         w = max(pill_w, k(PANEL_W) if expanded else 0) + 2
-        foot = self.usage.replace("Usage: ", "Limit: ") if (self.usage and self.cfg.get("usage", True)) else ""
+        foot = self.usage.replace("Usage: ", self.T("Limit: ")) if (self.usage and self.cfg.get("usage", True)) else ""
         foot_h = k(26) if (expanded and foot) else 0
         h = pill_h + 2 + ((k(8) + len(items) * row_h + k(6) + foot_h) if expanded else 0)
         px = (w - pill_w) // 2
@@ -548,17 +575,18 @@ class Pulse:
                     c.create_line(m, y, w - m, y, fill="#2B2C32")
                 col = self.dot_color(s)
                 c.create_oval(m, y + k(12), m + k(10), y + k(22), fill=col, outline=col)
-                name = project_name(s.cwd, s.sid)
+                name = project_name(s.cwd, s.sid, self.cfg.get("lang", "en"))
                 names[name] = names.get(name, 0) + 1
                 if names[name] > 1:
                     name += f" #{names[name]}"
                 tx = k(32)
                 c.create_text(tx, y + k(17), text=name, anchor="w", font=self.bold, fill=TEXT)
-                right = f"{LABELS[s.state]} · {fmt_age(now - s.since)}"
+                right = f"{self.T(LABELS[s.state])} · {fmt_age(now - s.since)}"
                 c.create_text(w - m, y + k(17), text=right, anchor="e", font=self.font, fill=COLORS[s.state])
-                sub = s.activity
+                act = self.act_text(s.activity)
+                sub = act
                 if s.prompt and s.state != "waiting":
-                    sub = f"{s.activity}  —  “{s.prompt}”" if s.activity else f"“{s.prompt}”"
+                    sub = f"{act}  —  “{s.prompt}”" if act else f"“{s.prompt}”"
                 sub = self.fit(sub, w - tx - m)
                 c.create_text(tx, y + k(34), text=sub, anchor="w", font=self.font, fill=SUB)
             if foot_h:

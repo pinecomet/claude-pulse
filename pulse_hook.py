@@ -17,29 +17,30 @@ def short_path(p):
 
 
 def describe_tool(name, inp):
-    """Turns a tool call into a short, readable activity."""
+    """Turns a tool call into an activity: [text key, argument or None].
+    Claude Pulse translates it into the chosen language."""
     inp = inp if isinstance(inp, dict) else {}
     f = short_path(inp.get("file_path") or inp.get("notebook_path") or inp.get("path"))
     if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-        return f"Editing {f}" if f else "Editing a file"
+        return ["Editing {0}", f] if f else ["Editing a file", None]
     if name == "Read":
-        return f"Reading {f}" if f else "Reading a file"
+        return ["Reading {0}", f] if f else ["Reading a file", None]
     if name in ("Bash", "PowerShell"):
         cmd = " ".join(str(inp.get("command", "")).split())
-        return "Running: " + (cmd[:32] + "..." if len(cmd) > 35 else cmd)
+        return ["Running: {0}", cmd[:32] + "..." if len(cmd) > 35 else cmd]
     if name in ("Grep", "Glob"):
-        return "Searching files"
+        return ["Searching files", None]
     if name in ("WebFetch", "WebSearch"):
-        return "Searching the web"
+        return ["Searching the web", None]
     if name in ("Agent", "Task", "Workflow"):
-        return "Helpers at work"
+        return ["Helpers at work", None]
     if name.startswith("mcp__"):
         server = name.split("__")[1] if name.count("__") >= 2 else name
         server = server.replace("-", " ").replace("_", " ").strip()
         if len(server) > 20 or any(c.isdigit() for c in server[:8]):
-            server = "a connector"
-        return f"Using {server}"
-    return f"Using {name}"
+            return ["Using {0}", "@a connector"]
+        return ["Using {0}", server]
+    return ["Using {0}", name]
 
 
 def main():
@@ -56,7 +57,7 @@ def main():
     if event == "UserPromptSubmit":
         msg["prompt"] = " ".join(str(data.get("prompt", "")).split())[:80]
     elif event in ("PreToolUse", "PostToolUse"):
-        msg["activity"] = describe_tool(str(data.get("tool_name", "")), data.get("tool_input"))
+        msg["act"] = describe_tool(str(data.get("tool_name", "")), data.get("tool_input"))
     elif event == "Notification":
         msg["message"] = " ".join(str(data.get("message", "")).split())[:80]
     try:
