@@ -1,5 +1,5 @@
-# Claude Pulse verwijderen
-#   powershell -ExecutionPolicy Bypass -File uninstall.ps1 [-InstallDir <map>]
+# Uninstall Claude Pulse
+#   powershell -ExecutionPolicy Bypass -File uninstall.ps1 [-InstallDir <folder>]
 
 param([string]$InstallDir = (Join-Path $env:USERPROFILE "ClaudePulse"))
 
@@ -23,4 +23,4 @@ if (Test-Path $InstallDir) {
     Set-Location $env:USERPROFILE
     Remove-Item $InstallDir -Recurse -Force
 }
-Write-Host "Claude Pulse is verwijderd." -ForegroundColor DarkYellow
+Write-Host "Claude Pulse has been removed." -ForegroundColor DarkYellow

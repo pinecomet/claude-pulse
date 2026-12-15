@@ -1,15 +1,15 @@
-"""Claude Pulse - een kleine statusbalk voor Claude Code.
+"""Claude Pulse - a tiny status bar for Claude Code.
 
-Bovenaan je scherm staat een pilletje met een bolletje per Claude Code-sessie:
-  oranje (knippert)  = Claude is bezig
-  geel               = Claude wacht op jou
-  groen              = klaar
-  rood               = gestopt met een fout
-Muis erboven: een lijst met per sessie het project, wat Claude nu doet en hoe lang.
-Slepen verplaatst de balk, rechtermuisknop geeft een menu.
+A small pill at the top of your screen shows one dot per Claude Code session:
+  orange (pulsing)  = Claude is working
+  yellow            = Claude is waiting for you
+  green             = done
+  red               = stopped with an error
+Hover over it: a list with each session's project, what Claude is doing now
+and for how long. Drag to move the bar, right-click for a menu.
 
-De gegevens komen van pulse_hook.py (Claude Code-hooks) via 127.0.0.1:47998.
-Alleen Windows; Python 3.8+ met tkinter.
+The data comes from pulse_hook.py (Claude Code hooks) via 127.0.0.1:47998.
+Windows only; Python 3.8+ with tkinter.
 """
 import ctypes
 import json
@@ -23,7 +23,7 @@ import time
 import tkinter as tk
 from ctypes import wintypes
 
-# pythonw heeft geen console: geef print-uitvoer een veilige plek
+# pythonw has no console: give print output a safe place to go
 if sys.stdout is None or sys.stderr is None:
     sys.stdout = sys.stderr = open(os.devnull, "w")
 
@@ -34,22 +34,22 @@ except Exception:
     pass
 
 PORT = 47998
-KEY = "#FF00FE"            # doorzichtig
+KEY = "#FF00FE"            # transparent
 BG = "#1E1F24"
 EDGE = "#3A3B42"
 TEXT = "#ECEAE4"
 SUB = "#9A9893"
 COLORS = {"working": "#D97757", "waiting": "#E8B44C", "done": "#6CC08B",
           "error": "#E05A4F", "idle": "#6B6B70"}
-LABELS = {"working": "bezig", "waiting": "wacht op jou", "done": "klaar",
-          "error": "fout", "idle": "stil"}
+LABELS = {"working": "working", "waiting": "waiting for you", "done": "done",
+          "error": "error", "idle": "idle"}
 FONT = ("Segoe UI", 9)
 BOLD = ("Segoe UI", 9, "bold")
 PILL_H = 26
 ROW_H = 46
 PANEL_W = 380
-DONE_KEEP = 30 * 60        # klaar-sessies na 30 min weghalen
-IDLE_AFTER = 15 * 60       # 'bezig' zonder nieuws na 15 min = stil
+DONE_KEEP = 30 * 60        # remove finished sessions after 30 min
+IDLE_AFTER = 15 * 60       # 'working' with no news for 15 min = idle
 
 
 CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
@@ -88,7 +88,7 @@ def project_name(cwd, sid=""):
         return "Chat"
     name = os.path.basename(str(cwd).rstrip("\\/")) or "Claude"
     if name.startswith("scratch-"):
-        return "Sessie zonder map"
+        return "Session without a folder"
     return name
 
 
@@ -110,9 +110,9 @@ def chat_watch_available():
 
 
 def chat_watcher(app):
-    """Kijkt in het Claude-venster of een gewone chat aan het antwoorden is
-    (knop 'Stop response') en leest de limiet (knop 'Usage: ...').
-    Leest alleen namen van knoppen, nooit chattekst."""
+    """Checks the Claude window to see whether a regular chat is answering
+    (button 'Stop response') and reads the usage limit (button 'Usage: ...').
+    Only reads button names, never chat text."""
     if not chat_watch_available():
         return
     import uiautomation as auto
@@ -149,7 +149,7 @@ def chat_watcher(app):
 
 
 def screens():
-    """Alle schermen: (sleutel, werkgebied l, t, r, b), van links naar rechts."""
+    """All monitors: (key, work area l, t, r, b), from left to right."""
     res = []
 
     class MONITORINFO(ctypes.Structure):
@@ -171,7 +171,7 @@ def screens():
 
 
 class Bar:
-    """Een balk op een scherm."""
+    """A bar on one monitor."""
     def __init__(self, app, key, area):
         self.key, self.area = key, area
         self.win = tk.Toplevel(app.root)
@@ -205,8 +205,8 @@ class Session:
         self.sid = sid
         self.cwd = cwd
         self.state = "idle"
-        self.since = time.time()       # sinds wanneer in deze toestand
-        self.last = time.time()        # laatste event
+        self.since = time.time()       # since when in this state
+        self.last = time.time()        # last event
         self.activity = ""
         self.prompt = ""
         self.order = time.time()
@@ -228,7 +228,7 @@ class Pulse:
         threading.Thread(target=chat_watcher, args=(self,), daemon=True).start()
 
         self.root = tk.Tk()
-        self.root.withdraw()                # onzichtbaar; de balken zijn eigen vensters
+        self.root.withdraw()                # invisible; each bar is its own window
         self.set_size(float(self.cfg.get("size", 1.5)))
         self.bars = {}
         self.screen_list = []
@@ -237,7 +237,7 @@ class Pulse:
         self.loop()
         self.root.mainloop()
 
-    # ---------- events van de hooks ----------
+    # ---------- events from the hooks ----------
     def poll(self):
         while True:
             try:
@@ -274,7 +274,7 @@ class Pulse:
     def handle(self, m):
         sid = str(m.get("session", "?"))
         ev = m.get("event", "")
-        if ev == "_pin":                    # voor scripts/tests: lijst open/dicht
+        if ev == "_pin":                    # for scripts/tests: list open/closed
             self.pinned = bool(m.get("on", True))
             return
         if ev == "SessionEnd":
@@ -294,7 +294,7 @@ class Pulse:
 
         if ev == "UserPromptSubmit":
             s.prompt = m.get("prompt", "")
-            s.activity = "Schrijft een antwoord" if sid == "_chat" else "Denkt na"
+            s.activity = "Writing an answer" if sid == "_chat" else "Thinking"
             s.state = "working"
             s.since = time.time()
         elif ev in ("PreToolUse", "PostToolUse"):
@@ -304,17 +304,17 @@ class Pulse:
                 s.activity = m.get("activity", "")
         elif ev in ("Notification", "PermissionRequest"):
             set_state("waiting")
-            s.activity = m.get("message") or "Wacht op jou"
+            s.activity = m.get("message") or "Waiting for you"
             self.flash_until = time.time() + 6
         elif ev == "Stop":
             set_state("done")
-            s.activity = "Klaar"
+            s.activity = "Done"
         elif ev == "StopFailure":
             set_state("error")
-            s.activity = "Gestopt met een fout"
+            s.activity = "Stopped with an error"
         elif ev == "SessionStart":
             set_state("idle")
-            s.activity = "Nieuwe sessie"
+            s.activity = "New session"
 
     def cleanup(self):
         now = time.time()
@@ -322,9 +322,9 @@ class Pulse:
             if s.state in ("done", "error", "idle") and now - s.last > DONE_KEEP:
                 del self.sessions[sid]
             elif s.state == "working" and now - s.last > IDLE_AFTER:
-                s.state, s.since, s.activity = "idle", now, "Geen nieuws meer"
+                s.state, s.since, s.activity = "idle", now, "No news for a while"
 
-    # ---------- muis ----------
+    # ---------- mouse ----------
     def on_enter(self, bar):
         bar.hovering = True
         bar.leave_at = None
@@ -347,19 +347,19 @@ class Pulse:
 
     def on_release(self, bar, e):
         if bar.press and not bar.press[4]:
-            self.pinned = not self.pinned        # klik: lijst vastzetten / loslaten
+            self.pinned = not self.pinned        # click: pin / unpin the list
         bar.press = None
 
-    # ---------- schermen ----------
+    # ---------- monitors ----------
     def wanted_screens(self, lst):
         keys = [k for k, _, _ in lst]
         chosen = [k for k in self.cfg.get("screens", []) if k in keys]
-        if not chosen:                       # standaard: het hoofdscherm
+        if not chosen:                       # default: the primary monitor
             chosen = [next((k for k, _, prim in lst if prim), keys[0])]
         return chosen
 
     def sync_bars(self):
-        """Maak/verwijder balken zodat ze overeenkomen met de gekozen schermen."""
+        """Create/remove bars so they match the chosen monitors."""
         lst = screens()
         self.screen_list = lst
         areas = {k: a for k, a, _ in lst}
@@ -378,7 +378,7 @@ class Pulse:
         lst = self.screen_list
         cur = self.wanted_screens(lst)
         new = [k for k, _, _ in lst if (k in cur and k != key) or (k == key and on)]
-        if not new:                          # minstens één scherm moet aan blijven
+        if not new:                          # at least one monitor must stay on
             new = cur
         self.set_cfg(screens=new)
         self.sync_bars()
@@ -390,37 +390,37 @@ class Pulse:
         for label, z in SIZES:
             sm.add_radiobutton(label=label, variable=self.v_size, value=z,
                                command=lambda zz=z: self.set_size(zz))
-        m.add_cascade(label="Grootte", menu=sm)
+        m.add_cascade(label="Size", menu=sm)
         scm = tk.Menu(m, tearoff=0, font=FONT)
         lst = self.screen_list
         on = self.wanted_screens(lst)
         self.v_screens = []
         n = len(lst)
         for i, (key, area, prim) in enumerate(lst):
-            where = "links" if i == 0 else ("rechts" if i == n - 1 else "midden")
-            label = f"Scherm {i + 1}" + (f" ({where})" if n > 1 else "") + (" - hoofdscherm" if prim else "")
+            where = "left" if i == 0 else ("right" if i == n - 1 else "middle")
+            label = f"Screen {i + 1}" + (f" ({where})" if n > 1 else "") + (" - primary" if prim else "")
             v = tk.BooleanVar(value=key in on)
             self.v_screens.append(v)
             scm.add_checkbutton(label=label, variable=v,
                                 command=lambda kk=key, vv=v: self.toggle_screen(kk, vv.get()))
-        m.add_cascade(label="Schermen", menu=scm)
+        m.add_cascade(label="Screens", menu=scm)
         ok = chat_watch_available()
         self.v_chats = tk.BooleanVar(value=self.cfg.get("chats", True))
-        m.add_checkbutton(label="Gewone chats ook tonen" + ("" if ok else "  - niet beschikbaar"),
+        m.add_checkbutton(label="Show regular chats too" + ("" if ok else "  - not available"),
                           variable=self.v_chats, state="normal" if ok else "disabled",
                           command=lambda: self.set_cfg(chats=self.v_chats.get()))
         self.v_usage = tk.BooleanVar(value=self.cfg.get("usage", True))
-        m.add_checkbutton(label="Limiet tonen" + ("" if ok else "  - niet beschikbaar"),
+        m.add_checkbutton(label="Show usage limit" + ("" if ok else "  - not available"),
                           variable=self.v_usage, state="normal" if ok else "disabled",
                           command=lambda: self.set_cfg(usage=self.v_usage.get()))
-        m.add_checkbutton(label="Lijst altijd open", onvalue=True, offvalue=False,
+        m.add_checkbutton(label="Keep list open", onvalue=True, offvalue=False,
                           variable=tk.BooleanVar(value=self.pinned),
                           command=lambda: setattr(self, "pinned", not self.pinned))
-        m.add_command(label="Klaar-sessies wissen", command=self.clear_done)
-        m.add_command(label="Alle sessies wissen", command=self.sessions.clear)
-        m.add_command(label="Terug naar boven in het midden", command=self.recenter)
+        m.add_command(label="Clear finished sessions", command=self.clear_done)
+        m.add_command(label="Clear all sessions", command=self.sessions.clear)
+        m.add_command(label="Back to top centre", command=self.recenter)
         m.add_separator()
-        m.add_command(label="Sluiten", command=self.quit)
+        m.add_command(label="Quit", command=self.quit)
         m.tk_popup(e.x_root, e.y_root)
 
     def set_cfg(self, **kw):
@@ -443,7 +443,7 @@ class Pulse:
             pass
         self.root.destroy()
 
-    # ---------- tekenen ----------
+    # ---------- drawing ----------
     def round_rect(self, x0, y0, x1, y1, r, **kw):
         c = self.cur.c
         pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1,
@@ -451,7 +451,7 @@ class Pulse:
         return c.create_polygon(pts, smooth=True, **kw)
 
     def fit(self, text, width):
-        """Kort tekst af met ... zodat hij in 'width' pixels past."""
+        """Shortens text with ... so it fits in 'width' pixels."""
         if self._font.measure(text) <= width:
             return text
         while text and self._font.measure(text + "...") > width:
@@ -461,7 +461,7 @@ class Pulse:
     def dot_color(self, s):
         col = COLORS[s.state]
         if s.state == "working" and (self.tick // 8) % 2:
-            return "#A9573F"               # zachte puls
+            return "#A9573F"               # soft pulse
         return col
 
     def usage_short(self):
@@ -473,7 +473,7 @@ class Pulse:
     def summary(self, items):
         u = self.usage_short()
         base = self._summary(items)
-        return f"{base}  ·  limiet {u}" if u else base
+        return f"{base}  ·  limit {u}" if u else base
 
     def _summary(self, items):
         if not items:
@@ -492,7 +492,7 @@ class Pulse:
 
     def set_size(self, z):
         self.z = z
-        # alleen de balk wordt groter; de tekst blijft altijd even groot
+        # only the bar gets bigger; the text always stays the same size
         self.font = ("Segoe UI", 9)
         self.bold = ("Segoe UI", 9, "bold")
         import tkinter.font as tkfont
@@ -508,7 +508,7 @@ class Pulse:
         text = self.summary(items)
         pill_h = k(PILL_H)
         row_h = k(ROW_H)
-        # pil
+        # pill
         probe = c.create_text(0, 0, text=text, font=self.bold, anchor="nw")
         tw = c.bbox(probe)[2]
         c.delete(probe)
@@ -517,7 +517,7 @@ class Pulse:
         pill_w = step + dots * step + (k(6) if dots else 0) + tw + step
         expanded = (bar.hovering or self.pinned) and bool(items)
         w = max(pill_w, k(PANEL_W) if expanded else 0) + 2
-        foot = self.usage.replace("Usage: ", "Limiet: ") if (self.usage and self.cfg.get("usage", True)) else ""
+        foot = self.usage.replace("Usage: ", "Limit: ") if (self.usage and self.cfg.get("usage", True)) else ""
         foot_h = k(26) if (expanded and foot) else 0
         h = pill_h + 2 + ((k(8) + len(items) * row_h + k(6) + foot_h) if expanded else 0)
         px = (w - pill_w) // 2
@@ -535,7 +535,7 @@ class Pulse:
         has_wait = any(s.state == "waiting" for s in items)
         c.create_text(x - k(7), pill_h // 2 + 1, text=text, anchor="w", font=self.bold,
                       fill=COLORS["waiting"] if has_wait else (TEXT if items else SUB))
-        # lijst
+        # list
         if expanded:
             y0 = pill_h + k(6)
             self.round_rect(1, y0, w - 1, h - 1, k(12), fill=BG, outline=EDGE)
@@ -569,14 +569,14 @@ class Pulse:
         c.config(width=w, height=h)
         bar.win.geometry(f"{w}x{h}+{int(bar.cx - w / 2)}+{int(bar.top)}")
 
-    # ---------- hoofdlus ----------
+    # ---------- main loop ----------
     def loop(self):
         self.tick += 1
         self.poll()
         if self.tick % 20 == 0:
             self.cleanup()
         if self.tick % 80 == 0:
-            self.sync_bars()                # schermen aangesloten of losgekoppeld
+            self.sync_bars()                # monitors connected or disconnected
         for bar in list(self.bars.values()):
             if bar.leave_at and time.time() > bar.leave_at:
                 bar.hovering = False
@@ -592,7 +592,7 @@ def main():
     try:
         srv.bind(("127.0.0.1", PORT))
     except OSError:
-        sys.exit(0)                         # draait al
+        sys.exit(0)                         # already running
     srv.listen(16)
     srv.setblocking(False)
     Pulse(srv)

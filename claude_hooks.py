@@ -1,11 +1,11 @@
-"""Zet de Claude Pulse-hooks in ~/.claude/settings.json of haalt ze weg.
+"""Adds the Claude Pulse hooks to ~/.claude/settings.json, or removes them.
 
-    python claude_hooks.py install <pad-naar-pulse_hook.py> <python.exe>
+    python claude_hooks.py install <path-to-pulse_hook.py> <python.exe>
     python claude_hooks.py uninstall
 
-Bestaande instellingen blijven staan; er wordt eerst een back-up gemaakt
-(settings.json.pulse-backup). De hooks draaien op de achtergrond (async), dus
-Claude Code wacht er nooit op.
+Existing settings are kept; a backup is made first
+(settings.json.pulse-backup). The hooks run in the background (async), so
+Claude Code never waits for them.
 """
 import json
 import os
@@ -71,10 +71,10 @@ def main():
                 "async": True,
             }]})
         save(settings)
-        print("Claude Code stuurt nu zijn status naar Claude Pulse.")
+        print("Claude Code now sends its status to Claude Pulse.")
     elif action == "uninstall":
         save(settings)
-        print("Claude Pulse-hooks verwijderd uit Claude Code.")
+        print("Claude Pulse hooks removed from Claude Code.")
     else:
         print(__doc__)
         sys.exit(1)

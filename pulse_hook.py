@@ -1,8 +1,8 @@
-"""Claude Code-hook voor Claude Pulse.
+"""Claude Code hook for Claude Pulse.
 
-Claude Code roept dit script aan bij elk sessie-event (prompt, tool, melding,
-klaar, ...). Het stuurt een korte samenvatting naar de statusbalk op
-127.0.0.1:47998. Draait de balk niet, dan gebeurt er niets.
+Claude Code runs this script on every session event (prompt, tool,
+notification, done, ...). It sends a short summary to the status bar on
+127.0.0.1:47998. If the bar is not running, nothing happens.
 """
 import json
 import os
@@ -17,29 +17,29 @@ def short_path(p):
 
 
 def describe_tool(name, inp):
-    """Zet een tool-aanroep om in een korte, leesbare activiteit."""
+    """Turns a tool call into a short, readable activity."""
     inp = inp if isinstance(inp, dict) else {}
     f = short_path(inp.get("file_path") or inp.get("notebook_path") or inp.get("path"))
     if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-        return f"Bewerkt {f}" if f else "Bewerkt een bestand"
+        return f"Editing {f}" if f else "Editing a file"
     if name == "Read":
-        return f"Leest {f}" if f else "Leest een bestand"
+        return f"Reading {f}" if f else "Reading a file"
     if name in ("Bash", "PowerShell"):
         cmd = " ".join(str(inp.get("command", "")).split())
-        return "Voert uit: " + (cmd[:32] + "..." if len(cmd) > 35 else cmd)
+        return "Running: " + (cmd[:32] + "..." if len(cmd) > 35 else cmd)
     if name in ("Grep", "Glob"):
-        return "Zoekt in bestanden"
+        return "Searching files"
     if name in ("WebFetch", "WebSearch"):
-        return "Zoekt op het web"
+        return "Searching the web"
     if name in ("Agent", "Task", "Workflow"):
-        return "Helpers aan het werk"
+        return "Helpers at work"
     if name.startswith("mcp__"):
         server = name.split("__")[1] if name.count("__") >= 2 else name
         server = server.replace("-", " ").replace("_", " ").strip()
         if len(server) > 20 or any(c.isdigit() for c in server[:8]):
-            server = "een koppeling"
-        return f"Gebruikt {server}"
-    return f"Gebruikt {name}"
+            server = "a connector"
+        return f"Using {server}"
+    return f"Using {name}"
 
 
 def main():

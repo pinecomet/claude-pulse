@@ -4,67 +4,50 @@
 
 ![Claude Pulse status bar with three sessions](docs/pulse.png)
 
-[English](#english) · [Nederlands](#nederlands)
-
 > Unofficial fan project. Not made by or affiliated with Anthropic.
 
-## English
+## Install
 
-**Install** (Windows + [Python 3.8+](https://www.python.org/downloads/)): download `claude-pulse.zip` from [Releases](../../releases), unzip it and double-click **`install.bat`**. Add `-Autostart` to start it with Windows. Remove it with `uninstall.bat`.
+You need **Windows** and **Python 3.8 or newer** ([python.org](https://www.python.org/downloads/), tick *Add python.exe to PATH*).
 
-**How it works**
-- A small pill at the top of your screen shows one dot per session: **orange** (pulsing) = working, **yellow** = waiting for you, **green** = done, **red** = stopped with an error
-- Hover to see every session: project, what Claude is doing right now (*Editing app.py*, *Running: npm test*, ...), your last prompt and how long it has been in that state
-- The border flashes yellow when a session needs you
-- Click to keep the list open, drag to move it, right-click for a menu (size: normal, large, extra large)
-- Multiple monitors: choose on which screens the bar appears, one or several at once
-- Uses Claude Code hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Notification`, `Stop`, `StopFailure`, `SessionEnd`). They run **async**, so Claude never waits on them
-- **Optional:** with the `uiautomation` package installed (`pip install uiautomation`) it also shows regular Claude **chats** (not only Code sessions) and your **usage limit**, by reading button names (*Stop response*, *Usage: …*) from the Claude desktop window. It never reads chat text. Toggle both in the right-click menu
-- Everything stays on your computer (`127.0.0.1:47998`). Single Python file, standard library only
+1. Download `claude-pulse.zip` from [Releases](../../releases) and unzip it.
+2. Double-click **`install.bat`**. Use `.\install.bat -Autostart` to start it with Windows.
 
-The installer adds the hooks to `~/.claude/settings.json`, keeps your existing settings and saves a backup first (`settings.json.pulse-backup`).
+Claude Pulse is installed to `%USERPROFILE%\ClaudePulse` and appears at the top centre of your screen. Start a new Claude Code session to see it work. To remove it, run `uninstall.bat` in that folder.
 
-## Nederlands
+## How it works
 
-Een klein balkje bovenaan je scherm dat toont wat elke Claude Code-sessie aan het doen is.
-
-### Installeren
-
-Je hebt **Windows** en **Python 3.8 of nieuwer** nodig ([python.org](https://www.python.org/downloads/), vink *Add python.exe to PATH* aan).
-
-1. Download `claude-pulse.zip` bij [Releases](../../releases) en pak hem uit.
-2. Dubbelklik op **`install.bat`**. Wil je dat hij meestart met Windows, gebruik dan `.\install.bat -Autostart`.
-
-Claude Pulse komt in `%USERPROFILE%\ClaudePulse` te staan en verschijnt bovenaan in het midden van je scherm. Start daarna een nieuwe Claude Code-sessie. Verwijderen doe je met `uninstall.bat` in die map.
-
-### Gebruik
-
-| Kleur | Betekenis |
+| Colour | Meaning |
 |---|---|
-| 🟠 oranje (knippert) | Claude is bezig |
-| 🟡 geel | Claude wacht op jou (toestemming of een vraag) |
-| 🟢 groen | Klaar |
-| 🔴 rood | Gestopt met een fout |
+| 🟠 orange (pulsing) | Claude is working |
+| 🟡 yellow | Claude is waiting for you (permission or a question) |
+| 🟢 green | Done |
+| 🔴 red | Stopped with an error |
 
-- **Muis erboven**: de lijst met al je sessies klapt open.
-- **Klikken**: de lijst blijft open. Nog eens klikken klapt hem weer dicht.
-- **Slepen**: de balk verplaatsen.
-- **Rechtermuisknop**: grootte kiezen (normaal, groot, extra groot), **Schermen** (op welke schermen de balk staat, één of meerdere tegelijk), klaar-sessies wissen, terug naar het midden, sluiten.
+- **Hover**: the list of all your sessions opens, with the project, what Claude is doing right now (*Editing app.py*, *Running: npm test*, …), your last prompt and how long it has been in that state
+- The border **flashes yellow** when a session needs you
+- **Click**: keeps the list open; click again to close it
+- **Drag**: moves the bar
+- **Right-click**: size (normal, large, extra large), **Screens** (show the bar on one or several monitors at once), clear finished sessions, back to top centre, quit
 
-**Gewone chats en je limiet** (optioneel): installeer eerst het pakket `uiautomation` met `pip install uiautomation`. Daarna toont de balk ook je gewone Claude-chats als regel *Chat*, en je limiet (bijvoorbeeld *limiet 27%*). Hij kijkt daarvoor alleen naar de namen van knoppen in het Claude-venster, zoals *Stop response* en *Usage: …*. Wat je typt of wat Claude antwoordt, leest hij nooit. Je zet beide aan of uit via de rechtermuisknop. Dit kan stukgaan als de Claude-app verandert.
+Finished sessions disappear after 30 minutes. A session that reports nothing for 15 minutes turns grey (*idle*).
 
-Klaar-sessies verdwijnen vanzelf na 30 minuten. Een sessie die 15 minuten niets meer meldt, wordt grijs ("stil").
+**Regular chats and usage limit (optional):** install the `uiautomation` package (`pip install uiautomation`). The bar then also shows your regular Claude chats as a *Chat* row, and your usage limit (for example *limit 27%*). It only reads button names in the Claude desktop window, such as *Stop response* and *Usage: …*, never what you type or what Claude answers. Turn both on or off in the right-click menu. This may break when the Claude app changes.
 
-### Bestanden
+## Claude Code integration
 
-| Bestand | Waarvoor |
+The installer adds hooks for `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Notification`, `Stop`, `StopFailure` and `SessionEnd` to `~/.claude/settings.json`. Your existing settings are kept and a backup is saved first (`settings.json.pulse-backup`). The hooks run **async**, so Claude never waits for them. Everything stays on your computer (`127.0.0.1:47998`).
+
+## Files
+
+| File | Purpose |
 |---|---|
-| `pulse.pyw` | De statusbalk (Python + tkinter) |
-| `pulse_hook.py` | Claude Code-hook die de status doorstuurt |
-| `claude_hooks.py` | Zet de hooks in Claude Code of haalt ze weg |
-| `install.bat` / `install.ps1` | Installeren |
-| `uninstall.bat` / `uninstall.ps1` | Verwijderen |
+| `pulse.pyw` | The status bar (Python + tkinter, standard library only) |
+| `pulse_hook.py` | Claude Code hook that sends the status to the bar |
+| `claude_hooks.py` | Adds the hooks to Claude Code or removes them |
+| `install.bat` / `install.ps1` | Install |
+| `uninstall.bat` / `uninstall.ps1` | Uninstall |
 
-### Licentie
+## License
 
-MIT, zie [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
