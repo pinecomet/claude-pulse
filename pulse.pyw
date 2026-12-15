@@ -148,6 +148,58 @@ def chat_watcher(app):
             time.sleep(1.5)
 
 
+def screens():
+    """Alle schermen: (sleutel, werkgebied l, t, r, b), van links naar rechts."""
+    res = []
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+    proc = ctypes.WINFUNCTYPE(ctypes.c_int, wintypes.HMONITOR, wintypes.HDC,
+                              ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+    def cb(h, dc, rect, lp):
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if user32.GetMonitorInfoW(h, ctypes.byref(mi)):
+            m, w = mi.rcMonitor, mi.rcWork
+            res.append((f"{m.left},{m.top}", (w.left, w.top, w.right, w.bottom),
+                        bool(mi.dwFlags & 1)))
+        return 1
+    user32.EnumDisplayMonitors(None, None, proc(cb), 0)
+    return sorted(res, key=lambda x: x[1][0])
+
+
+class Bar:
+    """Een balk op een scherm."""
+    def __init__(self, app, key, area):
+        self.key, self.area = key, area
+        self.win = tk.Toplevel(app.root)
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        self.win.config(bg=KEY)
+        self.win.attributes("-transparentcolor", KEY)
+        self.c = tk.Canvas(self.win, bg=KEY, highlightthickness=0, bd=0)
+        self.c.pack()
+        self.win.update_idletasks()
+        self.hwnd = user32.GetAncestor(self.win.winfo_id(), 2)
+        self.hovering = False
+        self.leave_at = None
+        self.press = None
+        self.recenter()
+        c = self.c
+        c.bind("<Enter>", lambda e: app.on_enter(self))
+        c.bind("<Leave>", lambda e: app.on_leave(self))
+        c.bind("<ButtonPress-1>", lambda e: app.on_press(self, e))
+        c.bind("<B1-Motion>", lambda e: app.on_drag(self, e))
+        c.bind("<ButtonRelease-1>", lambda e: app.on_release(self, e))
+        c.bind("<Button-3>", app.menu)
+
+    def recenter(self):
+        l, t, r, b = self.area
+        self.cx, self.top = (l + r) // 2, t + 6
+
+
 class Session:
     def __init__(self, sid, cwd):
         self.sid = sid
@@ -176,27 +228,11 @@ class Pulse:
         threading.Thread(target=chat_watcher, args=(self,), daemon=True).start()
 
         self.root = tk.Tk()
-        self.root.overrideredirect(True)
-        self.root.attributes("-topmost", True)
-        self.root.config(bg=KEY)
-        self.root.attributes("-transparentcolor", KEY)
-        self.c = tk.Canvas(self.root, bg=KEY, highlightthickness=0, bd=0)
-        self.c.pack()
-        self.set_size(float(load_config().get("size", 1.5)))
-        self.root.update_idletasks()
-        self.hwnd = user32.GetAncestor(self.root.winfo_id(), 2)
-
-        l, t, r, b = primary_work_area()
-        self.cx = (l + r) // 2          # midden van de pil
-        self.top = t + 6
-        self.press = None
-
-        self.c.bind("<Enter>", self.on_enter)
-        self.c.bind("<Leave>", self.on_leave)
-        self.c.bind("<ButtonPress-1>", self.on_press)
-        self.c.bind("<B1-Motion>", self.on_drag)
-        self.c.bind("<ButtonRelease-1>", self.on_release)
-        self.c.bind("<Button-3>", self.menu)
+        self.root.withdraw()                # onzichtbaar; de balken zijn eigen vensters
+        self.set_size(float(self.cfg.get("size", 1.5)))
+        self.bars = {}
+        self.screen_list = []
+        self.sync_bars()
 
         self.loop()
         self.root.mainloop()
@@ -289,30 +325,63 @@ class Pulse:
                 s.state, s.since, s.activity = "idle", now, "Geen nieuws meer"
 
     # ---------- muis ----------
-    def on_enter(self, e):
-        self.hovering = True
-        self.leave_at = None
+    def on_enter(self, bar):
+        bar.hovering = True
+        bar.leave_at = None
 
-    def on_leave(self, e):
-        self.leave_at = time.time() + 0.35
+    def on_leave(self, bar):
+        bar.leave_at = time.time() + 0.35
 
-    def on_press(self, e):
-        self.press = (e.x_root, e.y_root, self.cx, self.top, False)
+    def on_press(self, bar, e):
+        bar.press = (e.x_root, e.y_root, bar.cx, bar.top, False)
 
-    def on_drag(self, e):
-        if not self.press:
+    def on_drag(self, bar, e):
+        if not bar.press:
             return
-        x0, y0, cx0, top0, moved = self.press
+        x0, y0, cx0, top0, moved = bar.press
         if not moved and abs(e.x_root - x0) + abs(e.y_root - y0) < 5:
             return
-        self.press = (x0, y0, cx0, top0, True)
-        self.cx = cx0 + (e.x_root - x0)
-        self.top = top0 + (e.y_root - y0)
+        bar.press = (x0, y0, cx0, top0, True)
+        bar.cx = cx0 + (e.x_root - x0)
+        bar.top = top0 + (e.y_root - y0)
 
-    def on_release(self, e):
-        if self.press and not self.press[4]:
+    def on_release(self, bar, e):
+        if bar.press and not bar.press[4]:
             self.pinned = not self.pinned        # klik: lijst vastzetten / loslaten
-        self.press = None
+        bar.press = None
+
+    # ---------- schermen ----------
+    def wanted_screens(self, lst):
+        keys = [k for k, _, _ in lst]
+        chosen = [k for k in self.cfg.get("screens", []) if k in keys]
+        if not chosen:                       # standaard: het hoofdscherm
+            chosen = [next((k for k, _, prim in lst if prim), keys[0])]
+        return chosen
+
+    def sync_bars(self):
+        """Maak/verwijder balken zodat ze overeenkomen met de gekozen schermen."""
+        lst = screens()
+        self.screen_list = lst
+        areas = {k: a for k, a, _ in lst}
+        want = self.wanted_screens(lst)
+        for k in list(self.bars):
+            if k not in want:
+                self.bars.pop(k).win.destroy()
+        for k in want:
+            if k not in self.bars:
+                self.bars[k] = Bar(self, k, areas[k])
+            elif self.bars[k].area != areas[k]:
+                self.bars[k].area = areas[k]
+                self.bars[k].recenter()
+
+    def toggle_screen(self, key, on):
+        lst = self.screen_list
+        cur = self.wanted_screens(lst)
+        new = [k for k, _, _ in lst if (k in cur and k != key) or (k == key and on)]
+        if not new:                          # minstens één scherm moet aan blijven
+            new = cur
+        self.set_cfg(screens=new)
+        self.sync_bars()
 
     def menu(self, e):
         m = tk.Menu(self.root, tearoff=0, font=FONT)
@@ -322,6 +391,19 @@ class Pulse:
             sm.add_radiobutton(label=label, variable=self.v_size, value=z,
                                command=lambda zz=z: self.set_size(zz))
         m.add_cascade(label="Grootte", menu=sm)
+        scm = tk.Menu(m, tearoff=0, font=FONT)
+        lst = self.screen_list
+        on = self.wanted_screens(lst)
+        self.v_screens = []
+        n = len(lst)
+        for i, (key, area, prim) in enumerate(lst):
+            where = "links" if i == 0 else ("rechts" if i == n - 1 else "midden")
+            label = f"Scherm {i + 1}" + (f" ({where})" if n > 1 else "") + (" - hoofdscherm" if prim else "")
+            v = tk.BooleanVar(value=key in on)
+            self.v_screens.append(v)
+            scm.add_checkbutton(label=label, variable=v,
+                                command=lambda kk=key, vv=v: self.toggle_screen(kk, vv.get()))
+        m.add_cascade(label="Schermen", menu=scm)
         ok = chat_watch_available()
         self.v_chats = tk.BooleanVar(value=self.cfg.get("chats", True))
         m.add_checkbutton(label="Gewone chats ook tonen" + ("" if ok else "  - niet beschikbaar"),
@@ -351,8 +433,8 @@ class Pulse:
                 del self.sessions[sid]
 
     def recenter(self):
-        l, t, r, b = primary_work_area()
-        self.cx, self.top = (l + r) // 2, t + 6
+        for bar in self.bars.values():
+            bar.recenter()
 
     def quit(self):
         try:
@@ -363,7 +445,7 @@ class Pulse:
 
     # ---------- tekenen ----------
     def round_rect(self, x0, y0, x1, y1, r, **kw):
-        c = self.c
+        c = self.cur.c
         pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1,
                x1 - r, y1, x0 + r, y1, x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
         return c.create_polygon(pts, smooth=True, **kw)
@@ -417,8 +499,9 @@ class Pulse:
         self._font = tkfont.Font(font=self.font)
         save_config({"size": z})
 
-    def draw(self):
-        c = self.c
+    def draw(self, bar):
+        self.cur = bar
+        c = bar.c
         k = self.k
         c.delete("all")
         items = sorted(self.sessions.values(), key=lambda s: s.order)
@@ -432,7 +515,7 @@ class Pulse:
         dots = min(len(items), 8)
         step = k(14)
         pill_w = step + dots * step + (k(6) if dots else 0) + tw + step
-        expanded = (self.hovering or self.pinned) and bool(items)
+        expanded = (bar.hovering or self.pinned) and bool(items)
         w = max(pill_w, k(PANEL_W) if expanded else 0) + 2
         foot = self.usage.replace("Usage: ", "Limiet: ") if (self.usage and self.cfg.get("usage", True)) else ""
         foot_h = k(26) if (expanded and foot) else 0
@@ -484,7 +567,7 @@ class Pulse:
                 c.create_text(w // 2, fy + foot_h // 2 + 1, text=self.fit(foot, w - k(28)),
                               anchor="center", font=self.font, fill=SUB)
         c.config(width=w, height=h)
-        self.root.geometry(f"{w}x{h}+{int(self.cx - w / 2)}+{int(self.top)}")
+        bar.win.geometry(f"{w}x{h}+{int(bar.cx - w / 2)}+{int(bar.top)}")
 
     # ---------- hoofdlus ----------
     def loop(self):
@@ -492,12 +575,15 @@ class Pulse:
         self.poll()
         if self.tick % 20 == 0:
             self.cleanup()
-        if self.leave_at and time.time() > self.leave_at:
-            self.hovering = False
-            self.leave_at = None
-        self.draw()
-        if self.tick % 20 == 0:
-            user32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        if self.tick % 80 == 0:
+            self.sync_bars()                # schermen aangesloten of losgekoppeld
+        for bar in list(self.bars.values()):
+            if bar.leave_at and time.time() > bar.leave_at:
+                bar.hovering = False
+                bar.leave_at = None
+            self.draw(bar)
+            if self.tick % 20 == 0:
+                user32.SetWindowPos(bar.hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
         self.root.after(60, self.loop)
 
 
