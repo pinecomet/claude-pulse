@@ -168,10 +168,11 @@ def chat_watcher(app):
                 time.sleep(2)
                 continue
             try:
-                w = auto.WindowControl(searchDepth=1, ClassName="Chrome_WidgetWin_1", Name="Claude")
-                if not w.Exists(0, 0) or user32.IsIconic(w.NativeWindowHandle):
+                hwnd = claude_window()          # its title is '<chat> - Claude', so not a fixed name
+                if not hwnd or user32.IsIconic(hwnd):
                     time.sleep(3)
                     continue
+                w = auto.ControlFromHandle(hwnd)
                 names = claude_button_names(auto, w)
                 usage = next((n for n in names if n.startswith("Usage:")), None)
                 if usage:
@@ -212,9 +213,53 @@ def screens():
     return sorted(res, key=lambda x: x[1][0])
 
 
+def is_claude_title(title):
+    """The Claude app's window is called 'Claude' or '<chat title> - Claude'."""
+    t = (title or "").strip()
+    return t == "Claude" or any(t.endswith(sep + "Claude") for sep in (" - ", " – ", " — "))
+
+
+def _exe_name(pid):
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(520)
+        n = wintypes.DWORD(520)
+        ok = k32.QueryFullProcessImageNameW(wintypes.HANDLE(h), 0, buf, ctypes.byref(n))
+        return os.path.basename(buf.value).lower() if ok else ""
+    finally:
+        k32.CloseHandle(wintypes.HANDLE(h))
+
+
+def claude_window():
+    """The Claude desktop window, or 0. Its title follows the open chat ('<chat> - Claude'),
+    so we look for a Chrome_WidgetWin_1 window with such a title owned by claude.exe."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(h, _):
+        if user32.IsWindowVisible(h):
+            cls = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(h, cls, 64)
+            if cls.value == "Chrome_WidgetWin_1":
+                title = ctypes.create_unicode_buffer(512)
+                user32.GetWindowTextW(h, title, 512)
+                if is_claude_title(title.value):
+                    pid = wintypes.DWORD()
+                    user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+                    if _exe_name(pid.value) == "claude.exe":
+                        found.append(h)
+        return True
+    user32.EnumWindows(cb, 0)
+    return found[0] if found else 0
+
+
 def focus_claude():
     """Brings the Claude desktop window to the front."""
-    hwnd = user32.FindWindowW("Chrome_WidgetWin_1", "Claude")
+    hwnd = claude_window()
     if not hwnd:
         return False
     if user32.IsIconic(hwnd):

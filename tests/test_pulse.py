@@ -32,6 +32,9 @@ class FakeAuto(types.ModuleType):
             def Exists(s, *a): return True
         return W()
 
+    def ControlFromHandle(self, h):
+        return self.WindowControl()
+
     def WalkControl(self, w, maxDepth=0):
         names = FakeAuto.script[min(self.i, len(FakeAuto.script) - 1)]
         self.i += 1
@@ -82,6 +85,7 @@ tk.Toplevel.__init__ = _hidden_top
 fake.i = 0
 pm = load(PULSE, "pulse_t")
 pm.load_config = lambda: {}
+pm.claude_window = lambda: 1                   # pretend the Claude window is open
 pm.save_config = lambda cfg: None
 pm.save_stats = lambda st: None
 pm.load_stats = lambda: {"day": time.strftime("%Y-%m-%d"), "done": 0, "busy": 0.0}
